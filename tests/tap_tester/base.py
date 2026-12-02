@@ -44,7 +44,7 @@ class TestMixPanelBase(BaseCase):
         """The expected streams and metadata about the streams."""
         return {
             "export": {
-                self.PRIMARY_KEYS: set(),
+                self.PRIMARY_KEYS: {"record_hash"},
                 self.REPLICATION_METHOD: self.INCREMENTAL,
                 self.REPLICATION_KEYS: {"time"},
                 self.OBEYS_START_DATE: True,

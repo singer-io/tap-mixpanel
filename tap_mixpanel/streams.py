@@ -382,19 +382,18 @@ class MixPanel:
                 days_interval = 30
 
             last_dttm = strptime_to_utc(last_datetime)
-            delta_days = (now_datetime - last_dttm).days
-            if delta_days <= attribution_window:
-                delta_days = attribution_window
+            elapsed = now_datetime - last_dttm
+            start_window = last_dttm
+            if elapsed <= timedelta(days=attribution_window):
+                start_window = now_datetime - timedelta(days=attribution_window)
                 LOGGER.info(
                     "Start bookmark less than %s day attribution window.",
                     attribution_window,
                 )
-            elif delta_days >= 365:
-                delta_days = 365
+            elif elapsed >= timedelta(days=365):
+                start_window = now_datetime - timedelta(days=365)
                 LOGGER.warning("Start date or bookmark greater than 1 year maximum.")
                 LOGGER.warning("Setting bookmark start to 1 year ago.")
-
-            start_window = now_datetime - timedelta(days=delta_days)
 
             # Records before start_date should not be queried
             start_window = max(start_window, strptime_to_utc(start_date))
@@ -454,6 +453,9 @@ class MixPanel:
         start_window, end_window, days_interval = self.define_bookmark_filters(
             days_interval, last_datetime, now_datetime, attribution_window, start_date
         )
+        if self.tap_stream_id == "export":
+            # Replay late events within the lookback without lowering the high-water mark.
+            last_datetime = start_window.isoformat()
         # LOOP order: Date Windows, Parent IDs, Page
         # Initialize counter
         endpoint_total = 0  # Total for ALL: parents, date windows, and pages
@@ -688,6 +690,7 @@ class Export(MixPanel):
     """
 
     tap_stream_id = "export"
+    key_properties = ["record_hash"]
     path = "export"
     data_key = "results"
     replication_keys = ["time"]

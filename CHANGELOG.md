@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0
+  * Add a deterministic `record_hash` primary key to export events for destination upserts during attribution-window replays. Requires catalog and destination-table migration.
+  * Apply the export attribution window to emitted records without regressing the bookmark, and preserve the exact bookmark when it lies outside the lookback.
+  * Add export repeat-sync and field-selection integration coverage with an opt-in export-capable test account.
+
 ## 1.8.1
   * Add `parent-tap-stream-id` field to stream metadata for child streams [#70](https://github.com/singer-io/tap-mixpanel/pull/70)
   
