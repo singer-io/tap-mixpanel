@@ -28,13 +28,34 @@ This tap:
 **[export](https://developer.mixpanel.com/docs/exporting-raw-data#section-export-api-reference)**
 - Standard Server endpoint: https://data.mixpanel.com/api/2.0/export
 - EU Residency Server endpoint: https://data-eu.mixpanel.com/api/2.0/export
-- Primary key fields: `event`, `time`, `distinct_id`
+- Primary key fields: `record_hash`
 - Replication strategy: INCREMENTAL (query filtered)
   - Bookmark: `time`
   - Bookmark query field: `from_date`, `to_date`
 - Transformations: De-nest `properties` to root-level, re-name properties with leading `$...` to `mp_reserved_...`, convert datetimes from project timezone to UTC.
 - Optional parameters
   - `export_events` to export only certain events
+
+`record_hash` is a SHA-256 hex digest of the complete raw API event serialized
+as JSON with sorted object keys and compact separators, before transformations
+or field selection. Repeated identical events therefore have the same key,
+including across attribution-window replays and field-selection changes.
+Different property values (including `$insert_id`, when present) produce different
+keys. Completely identical source events share a key; changed events produce
+new keys rather than updating earlier versions.
+`record_hash` is reserved for the tap-generated key, not a source event property.
+
+The attribution window re-emits events older than the saved bookmark to capture
+late arrivals. The bookmark remains a high-water mark even when a replay returns
+only older events or no events. Destinations must upsert by `record_hash` to
+avoid accumulating duplicate rows; append-only destinations will still append
+replayed records.
+
+**Migration:** Existing export catalogs and destination tables have no primary
+key. Rediscover the catalog and migrate or rebuild the destination export table
+with `record_hash` as its primary key before using this change. Existing duplicate
+rows are not removed automatically. A full historical rebuild requires resetting
+the export bookmark, and remains subject to the API's historical export limits.
 
 **[engage](https://developer.mixpanel.com/docs/data-export-api#section-engage)**
   - Standard Server endpoint: https://mixpanel.com/api/2.0/engage
@@ -241,6 +262,18 @@ More details may be found in the [Mixpanel API Authentication](https://developer
     ```
     pip install -e .'[dev]'
     ```
+
+    The export repeat-sync integration test requires a non-customer Standard
+    Server test account with access to both event-property discovery and raw
+    export, the tap-tester infrastructure, and `TAP_MIXPANEL_API_SECRET`.
+    Opt in with `TAP_MIXPANEL_TEST_EXPORT=true` and run:
+
+    ```
+    TAP_MIXPANEL_TEST_EXPORT=true run-test --tap=tap-mixpanel tests/tap_tester/test_mixpanel_export_record_hash.py
+    ```
+    The test fixture must contain events in the configured test date range.
+    Without opt-in, this test is skipped because the default test account lacks
+    export access.
 ---
 
 Copyright &copy; 2019 Stitch

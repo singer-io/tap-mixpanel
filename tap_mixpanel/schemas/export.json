@@ -2,6 +2,9 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "record_hash": {
+      "type": ["string"]
+    },
     "event": {
       "type": ["null", "string"]
     },

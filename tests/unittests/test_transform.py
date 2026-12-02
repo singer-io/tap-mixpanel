@@ -1,4 +1,5 @@
 import unittest
+from copy import deepcopy
 
 from parameterized import parameterized
 from tap_mixpanel.transform import transform_record
@@ -76,5 +77,45 @@ class TestTransformRecord(unittest.TestCase):
             parent_record = {"id": "5678"}
         transformed_dict = transform_record(test_dict_1, stream, project_timezone, parent_record)
 
+        if stream == "export":
+            self.assertRegex(transformed_dict.pop("record_hash"), r"^[0-9a-f]{64}$")
+
         # Verify that returned record is expected
         self.assertEqual(transformed_dict, expected_dict)
+
+    def test_export_hash_is_stable_across_property_order_and_timezone(self):
+        first = {
+            "event": "synthetic_event",
+            "properties": {
+                "time": 1665052647,
+                "distinct_id": "synthetic-id",
+                "nested": {"first": 1, "second": [True, None]},
+            },
+        }
+        reordered = {
+            "properties": {
+                "nested": {"second": [True, None], "first": 1},
+                "distinct_id": "synthetic-id",
+                "time": 1665052647,
+            },
+            "event": "synthetic_event",
+        }
+        first_hash = transform_record(first, "export", "UTC")["record_hash"]
+        second_hash = transform_record(reordered, "export", "US/Pacific")["record_hash"]
+        self.assertRegex(first_hash, r"^[0-9a-f]{64}$")
+        self.assertEqual(first_hash, second_hash)
+
+    def test_export_hash_distinguishes_event_properties_without_insert_id(self):
+        record = {
+            "event": "synthetic_event",
+            "properties": {
+                "time": 1665052647,
+                "distinct_id": "synthetic-id",
+                "value": "first",
+            },
+        }
+        changed = deepcopy(record)
+        changed["properties"]["value"] = "second"
+        first_hash = transform_record(record, "export", "UTC")["record_hash"]
+        second_hash = transform_record(changed, "export", "UTC")["record_hash"]
+        self.assertNotEqual(first_hash, second_hash)
