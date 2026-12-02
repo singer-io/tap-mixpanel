@@ -1,4 +1,5 @@
 import base64
+from urllib.parse import parse_qsl, urlencode
 
 import backoff
 import jsonlines
@@ -135,11 +136,46 @@ class MixpanelClient:
     """
     The client class used for making REST calls to the Mixpanel API.
     """
-    def __init__(self, api_secret, api_domain, request_timeout, user_agent=None):
+    def __init__(
+        self, api_secret, api_domain, request_timeout, user_agent=None, *,
+        service_account_username=None, service_account_secret=None, project_id=None,
+    ):
         self.__api_secret = api_secret
         self.__api_domain = api_domain
         self.__request_timeout = request_timeout
         self.__user_agent = user_agent
+        self.__project_id = None
+        self.__authorization = None
+        if any(value is not None for value in (
+            service_account_username, service_account_secret, project_id
+        )):
+            if not isinstance(service_account_username, str) or not service_account_username:
+                message = "Error: service_account_username must be a non-empty string in tap config."
+                LOGGER.error(message)
+                raise ValueError(message)
+            if not isinstance(service_account_secret, str) or not service_account_secret:
+                message = "Error: service_account_secret must be a non-empty string in tap config."
+                LOGGER.error(message)
+                raise ValueError(message)
+            if ":" in service_account_username:
+                message = "Error: service_account_username must not contain a colon."
+                LOGGER.error(message)
+                raise ValueError(message)
+            if isinstance(project_id, int) and not isinstance(project_id, bool):
+                normalized_project_id = project_id
+            elif isinstance(project_id, str) and project_id.isascii() and project_id.isdigit():
+                normalized_project_id = int(project_id)
+            else:
+                normalized_project_id = None
+            if normalized_project_id is None or normalized_project_id <= 0:
+                message = "Error: project_id must be a positive integer for service-account authentication."
+                LOGGER.error(message)
+                raise ValueError(message)
+            self.__project_id = normalized_project_id
+            credentials = f"{service_account_username}:{service_account_secret}"
+            self.__authorization = "Basic " + base64.b64encode(
+                credentials.encode("utf-8")
+            ).decode("ascii")
         self.__session = requests.Session()
         self.__verified = False
         self.disable_engage_endpoint = False
@@ -150,6 +186,29 @@ class MixpanelClient:
 
     def __exit__(self, exception_type, exception_value, traceback):
         self.__session.close()
+
+    def _get_auth_header(self):
+        if self.__authorization is not None:
+            return self.__authorization
+        if self.__api_secret is None:
+            message = "Error: Missing api_secret or service-account credentials in tap config."
+            LOGGER.error(message)
+            raise ValueError(message)
+        return "Basic " + base64.urlsafe_b64encode(
+            self.__api_secret.encode("utf-8")
+        ).decode("utf-8")
+
+    def _get_request_params(self, params):
+        if self.__project_id is None:
+            return params
+        if isinstance(params, str):
+            # Preserve encoded filters and repeated parameters, but enforce the configured project.
+            pairs = [
+                (key, value) for key, value in parse_qsl(params, keep_blank_values=True)
+                if key != "project_id"
+            ]
+            return urlencode(pairs + [("project_id", self.__project_id)])
+        return {**(params or {}), "project_id": self.__project_id}
 
     @backoff.on_exception(
         backoff.expo,
@@ -168,23 +227,23 @@ class MixpanelClient:
             bool: Returns true if credentials are verified.
                   (else raises Exception)
         """
-        if self.__api_secret is None:
-            raise Exception("Error: Missing api_secret in tap config.json.")
         headers = {}
         # Endpoint: simple API call to return a single record (org settings) to test access
         url = f"https://{self.__api_domain}/api/2.0/engage"
         if self.__user_agent:
             headers["User-Agent"] = self.__user_agent
         headers["Accept"] = "application/json"
-        headers[
-            "Authorization"
-        ] = f"Basic {str(base64.urlsafe_b64encode(self.__api_secret.encode('utf-8')), 'utf-8')}"
+        headers["Authorization"] = self._get_auth_header()
+        request_kwargs = {}
+        if self.__project_id is not None:
+            request_kwargs["params"] = self._get_request_params(None)
 
         try:
             response = self.__session.get(
                 url=url,
                 timeout=self.__request_timeout,  # Request timeout parameter
                 headers=headers,
+                **request_kwargs,
             )
         except requests.exceptions.Timeout as err:
             LOGGER.error("TIMEOUT ERROR: %s", str(err))
@@ -234,7 +293,7 @@ class MixpanelClient:
             response = self.__session.request(
                 method=method,
                 url=url,
-                params=params,
+                params=self._get_request_params(params),
                 json=json,
                 stream=stream,
                 timeout=self.__request_timeout,  # Request timeout parameter
@@ -289,9 +348,7 @@ class MixpanelClient:
         if method == "POST":
             kwargs["headers"]["Content-Type"] = "application/json"
 
-        kwargs["headers"][
-            "Authorization"
-        ] = f"Basic {str(base64.urlsafe_b64encode(self.__api_secret.encode('utf-8')), 'utf-8')}"
+        kwargs["headers"]["Authorization"] = self._get_auth_header()
         with metrics.http_request_timer(endpoint) as timer:
             response = self.perform_request(
                 method=method, url=url, params=params, json=json, **kwargs
@@ -342,9 +399,7 @@ class MixpanelClient:
         if method == "POST":
             kwargs["headers"]["Content-Type"] = "application/json"
 
-        kwargs["headers"][
-            "Authorization"
-        ] = f"Basic {str(base64.urlsafe_b64encode(self.__api_secret.encode('utf-8')), 'utf-8')}"
+        kwargs["headers"]["Authorization"] = self._get_auth_header()
         with metrics.http_request_timer(endpoint) as timer:
             response = self.perform_request(
                 method=method, url=url, params=params, json=json, stream=True, **kwargs

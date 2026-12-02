@@ -79,20 +79,26 @@ class TestMixPanelBase(BaseCase):
         }
 
     def setUp(self):
-        missing_envs = []
-        if self.eu_residency:
-            creds = {"api_secret": "TAP_MIXPANEL_EU_RESIDENCY_API_SECRET"}
-        else:
-            creds = {"api_secret": "TAP_MIXPANEL_API_SECRET"}
-
-        for cred in creds:
-            if os.getenv(creds[cred]) == None:
-                missing_envs.append(creds[cred])
+        missing_envs = [
+            name for name in self.get_credential_env_names().values()
+            if not os.getenv(name)
+        ]
 
         if len(missing_envs) != 0:
             raise Exception("set " + ", ".join(missing_envs))
 
         BaseCase.setUp(self)
+
+    def get_credential_env_names(self):
+        prefix = "TAP_MIXPANEL_EU_RESIDENCY" if self.eu_residency else "TAP_MIXPANEL"
+        service_account = {
+            "service_account_username": f"{prefix}_SERVICE_ACCOUNT_USERNAME",
+            "service_account_secret": f"{prefix}_SERVICE_ACCOUNT_SECRET",
+            "project_id": f"{prefix}_PROJECT_ID",
+        }
+        if any(os.getenv(name) is not None for name in service_account.values()):
+            return service_account
+        return {"api_secret": f"{prefix}_API_SECRET"}
 
     def get_type(self):
         """The expected url route ending."""
@@ -115,6 +121,10 @@ class TestMixPanelBase(BaseCase):
                 {"project_timezone": "Europe/Amsterdam", "eu_residency": "true"}
             )
 
+        credential_envs = self.get_credential_env_names()
+        if "project_id" in credential_envs:
+            return_value["project_id"] = os.getenv(credential_envs["project_id"])
+
         if self.export_events:
             return_value.update(
                 {"export_events": self.export_events}
@@ -131,20 +141,14 @@ class TestMixPanelBase(BaseCase):
 
     def get_credentials(self):
         """
-        Authentication information for the test account.
-        Api secret is expected as a property.
+        Authentication information for the test account, excluding project configuration.
         """
 
-        credentials_dict = {}
-        if self.eu_residency:
-            creds = {"api_secret": "TAP_MIXPANEL_EU_RESIDENCY_API_SECRET"}
-        else:
-            creds = {"api_secret": "TAP_MIXPANEL_API_SECRET"}
-
-        for cred in creds:
-            credentials_dict[cred] = os.getenv(creds[cred])
-
-        return credentials_dict
+        return {
+            credential: os.getenv(name)
+            for credential, name in self.get_credential_env_names().items()
+            if credential != "project_id"
+        }
 
     def expected_streams(self):
         """A set of expected stream names."""

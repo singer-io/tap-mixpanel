@@ -82,14 +82,33 @@ This tap:
 
 
 ## Authentication
-The Mixpanel API uses Basic Authorization with the `api_secret` from the tap config in base-64 encoded format. It is slightly different than normal Basic Authorization with username/password. All requests should include this header with the `api_secret` as the username, with no password:
+Use a [Mixpanel service account](https://docs.mixpanel.com/reference/service-accounts)
+with access to the configured project. Set all three fields:
 
-- Authorization: `Basic <base-64 encoded api_secret>`
+- `service_account_username`: Service-account username.
+- `service_account_secret`: Service-account secret.
+- `project_id`: Positive integer Mixpanel project ID (an integer or numeric string).
 
-### Note 
-- If you selected eu_residency_server then please make sure you enter api_secret of that project only.
+The tap sends HTTP Basic authentication using the service account's username and
+secret, and includes `project_id` in discovery, Query API, and raw export requests.
+Use `eu_residency=true` for projects in the EU data center.
 
-More details may be found in the [Mixpanel API Authentication](https://developer.mixpanel.com/docs/data-export-api#section-authentication) instructions. 
+When any service-account field is supplied, all three must be valid. A complete
+service-account configuration takes precedence over `api_secret`; incomplete
+configuration or a rejected service account never falls back to the legacy secret.
+Store credentials securely and do not include them in logs, tickets, or source code.
+
+Legacy `api_secret`-only configurations retain their existing authentication
+behavior where Mixpanel still permits it. Omit all three service-account fields
+when using this mode. Mixpanel has disabled API-secret authentication for new
+projects and will fully retire it on **March 3, 2027**; see
+[Project Secret deprecation](https://docs.mixpanel.com/reference/project-secret).
+Rotating an API secret does not resolve an `api_secret_auth_blocked` error.
+
+For managed connections, the connection configuration must pass the two new
+service-account credential fields securely and `project_id` as a configuration
+property to the tap. This requires a corresponding connections-service update;
+changing the tap alone does not migrate existing connection credentials.
 
 
 ## Quick Start
@@ -122,24 +141,29 @@ More details may be found in the [Mixpanel API Authentication](https://developer
 3. Create your tap's `config.json` file.  The tap config file for this tap should include these entries:
    - `start_date` - the default value to use if no bookmark exists for an endpoint (rfc3339 date string)
    - `user_agent` (string, optional): Process and email for API logging purposes. Example: `tap-mixpanel <api_user_email@your_company.com>`
-   - `api_secret` (string, `ABCdef123`): an API secret for each project in Mixpanel. This can be found in the Mixpanel Console, upper-right Settings (gear icon), Organization Settings > Projects and in the Access Keys section. For this tap, only the api_secret is needed (the api_key is legacy and the token is used only for uploading data). Each Mixpanel project has a different api_secret; therefore each Singer tap pipeline instance is for a single project.
+   - `service_account_username` (string): Service-account username. Required with `service_account_secret` and `project_id`.
+   - `service_account_secret` (string): Service-account secret. Required with `service_account_username` and `project_id`.
+   - `project_id` (positive integer or numeric string): Mixpanel project ID. Required for service-account authentication.
+   - `api_secret` (string, optional, deprecated): Legacy project API secret. Used only when service-account fields are omitted and the project still permits API-secret authentication.
    - `date_window_size` (integer, `30`): Number of days for date window looping through transactional endpoints with from_date and to_date. Default date_window_size is 30 days. Clients with large volumes of events may want to decrease this to 14, 7, or even down to 1-2 days.
    - `attribution_window` (integer, `5`): Latency minimum number of days to look-back to account for delays in attributing accurate results. [Default attribution window is 5 days](https://help.mixpanel.com/hc/en-us/articles/115004616486-Tracking-If-Users-Are-Offline).
    - `project_timezone` (string like `US/Pacific`): Time zone in which integer date times are stored. The project timezone may be found in the project settings in the Mixpanel console. [More info about timezones](https://help.mixpanel.com/hc/en-us/articles/115004547203-Manage-Timezones-for-Projects-in-Mixpanel). 
    - `select_properties_by_default` (`true` or `false`): Mixpanel properties are not fixed and depend on the date being uploaded. During Discovery mode and catalog.json setup, all current/existing properties will be captured. Setting this config parameter to true ensures that new properties on events and engage records are captured. Otherwise new properties will be ignored.
-   - `eu_residency_server` (`true` or `false`): Data Residency refers to the physical/geographical storage location of an organization's data or information. Setting this config parameter to true ensures that it uses eu_residency_server endpoint to capture the records. As a Mixpanel customer in the EU, you have the option to send your data to Mixpanel's EU data center, and have your data stored exclusively in the EU when creating a new project. [More info about eu_residency_server](https://help.mixpanel.com/hc/en-us/articles/360039135652-Data-Residency-in-EU).
+   - `eu_residency` (`true` or `false`): Data Residency refers to the physical/geographical storage location of an organization's data or information. Setting this config parameter to true ensures that it uses EU endpoints to capture the records. As a Mixpanel customer in the EU, you have the option to send your data to Mixpanel's EU data center, and have your data stored exclusively in the EU when creating a new project. [More info about EU data residency](https://help.mixpanel.com/hc/en-us/articles/360039135652-Data-Residency-in-EU).
    - `request_timeout` (integer, `300`): Max time for which request should wait to get a response. Default request_timeout is 300 seconds.
    
     ```json
     {
-        "api_secret": "YOUR_API_SECRET",
+        "service_account_username": "YOUR_SERVICE_ACCOUNT_USERNAME",
+        "service_account_secret": "YOUR_SERVICE_ACCOUNT_SECRET",
+        "project_id": 123456,
         "date_window_size": "30",
         "attribution_window": "5",
         "project_timezone": "US/Pacific",
         "select_properties_by_default": "true",
         "start_date": "2019-01-01T00:00:00Z",
         "user_agent": "tap-mixpanel <api_user_email@your_company.com>",
-        "eu_residency_server": "true",
+        "eu_residency": "true",
         "request_timeout": 300
     }
     ```
@@ -241,6 +265,32 @@ More details may be found in the [Mixpanel API Authentication](https://developer
     ```
     pip install -e .'[dev]'
     ```
+
+    The export repeat-sync integration test requires a non-customer Standard
+    Server test account with access to both event-property discovery and raw
+    export and the tap-tester infrastructure. Configure a non-customer service
+    account using `TAP_MIXPANEL_SERVICE_ACCOUNT_USERNAME`,
+    `TAP_MIXPANEL_SERVICE_ACCOUNT_SECRET`, and `TAP_MIXPANEL_PROJECT_ID`.
+    Opt in with `TAP_MIXPANEL_TEST_EXPORT=true` and run:
+
+    ```
+    TAP_MIXPANEL_TEST_EXPORT=true run-test --tap=tap-mixpanel tests/tap_tester/test_mixpanel_export_record_hash.py
+    ```
+    The test fixture must contain events in the configured test date range.
+    Without opt-in, this test is skipped because the default test account lacks
+    export access.
+
+    All integration tests use service-account credentials when any of the three
+    corresponding environment variables is present, and require the complete
+    set. EU tests use `TAP_MIXPANEL_EU_RESIDENCY_SERVICE_ACCOUNT_USERNAME`,
+    `TAP_MIXPANEL_EU_RESIDENCY_SERVICE_ACCOUNT_SECRET`, and
+    `TAP_MIXPANEL_EU_RESIDENCY_PROJECT_ID`. `project_id` is sent as a connection
+    property, not a credential. Provision these values in the CI context or
+    test environment and update connections-service to accept them before running
+    live integration tests. When no service-account variables are supplied, the
+    tests retain legacy `TAP_MIXPANEL_API_SECRET` or
+    `TAP_MIXPANEL_EU_RESIDENCY_API_SECRET` support; this cannot work for projects
+    where Mixpanel has disabled API-secret authentication.
 ---
 
 Copyright &copy; 2019 Stitch
