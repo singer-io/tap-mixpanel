@@ -45,6 +45,7 @@ jobs:
           name: 'Integration Tests'
           command: |
             source dev_env.sh
+            unset USE_STITCH_BACKEND
             source /usr/local/share/virtualenvs/tap-tester/bin/activate
             PYTHONPATH=$PYTHONPATH:/usr/local/share/virtualenvs/tap-mixpanel/lib/python3.5/site-packages/ \
             run-test --tap=tap-mixpanel tests/tap_tester
