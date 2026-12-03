@@ -266,23 +266,11 @@ changing the tap alone does not migrate existing connection credentials.
     pip install -e .'[dev]'
     ```
 
-    The export repeat-sync integration test requires a non-customer Standard
-    Server test account with access to both event-property discovery and raw
-    export and the tap-tester infrastructure. Configure a non-customer service
-    account using `TAP_MIXPANEL_SERVICE_ACCOUNT_USERNAME`,
-    `TAP_MIXPANEL_SERVICE_ACCOUNT_SECRET`, and `TAP_MIXPANEL_PROJECT_ID`.
-    Opt in with `TAP_MIXPANEL_TEST_EXPORT=true` and run:
-
-    ```
-    TAP_MIXPANEL_TEST_EXPORT=true run-test --tap=tap-mixpanel tests/tap_tester/test_mixpanel_export_record_hash.py
-    ```
-    The test fixture must contain events in the configured test date range.
-    Without opt-in, this test is skipped because the default test account lacks
-    export access.
-
     All integration tests use service-account credentials when any of the three
     corresponding environment variables is present, and require the complete
-    set. EU tests use `TAP_MIXPANEL_EU_RESIDENCY_SERVICE_ACCOUNT_USERNAME`,
+    set. Standard-server tests use `TAP_MIXPANEL_SERVICE_ACCOUNT_USERNAME`,
+    `TAP_MIXPANEL_SERVICE_ACCOUNT_SECRET`, and `TAP_MIXPANEL_PROJECT_ID`.
+    EU tests use `TAP_MIXPANEL_EU_RESIDENCY_SERVICE_ACCOUNT_USERNAME`,
     `TAP_MIXPANEL_EU_RESIDENCY_SERVICE_ACCOUNT_SECRET`, and
     `TAP_MIXPANEL_EU_RESIDENCY_PROJECT_ID`. `project_id` is sent as a connection
     property, not a credential. Provision these values in the CI context or
