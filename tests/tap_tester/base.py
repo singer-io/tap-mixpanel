@@ -91,10 +91,17 @@ class TestMixPanelBase(BaseCase):
 
     def get_credential_env_names(self):
         prefix = "TAP_MIXPANEL_EU_RESIDENCY" if self.eu_residency else "TAP_MIXPANEL"
+        project_env = (
+            "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_PROJECT_ID" if self.eu_residency
+            else "TAP_MIXPANEL_SERVICE_ACCOUNT_PROJECT_ID"
+        )
+        legacy_project_env = f"{prefix}_PROJECT_ID"
+        if os.getenv(project_env) is None and os.getenv(legacy_project_env) is not None:
+            project_env = legacy_project_env
         service_account = {
             "service_account_username": f"{prefix}_SERVICE_ACCOUNT_USERNAME",
             "service_account_secret": f"{prefix}_SERVICE_ACCOUNT_SECRET",
-            "project_id": f"{prefix}_PROJECT_ID",
+            "project_id": project_env,
         }
         if any(os.getenv(name) is not None for name in service_account.values()):
             return service_account

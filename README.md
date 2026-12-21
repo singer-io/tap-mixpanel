@@ -269,11 +269,14 @@ changing the tap alone does not migrate existing connection credentials.
     All integration tests use service-account credentials when any of the three
     corresponding environment variables is present, and require the complete
     set. Standard-server tests use `TAP_MIXPANEL_SERVICE_ACCOUNT_USERNAME`,
-    `TAP_MIXPANEL_SERVICE_ACCOUNT_SECRET`, and `TAP_MIXPANEL_PROJECT_ID`.
+    `TAP_MIXPANEL_SERVICE_ACCOUNT_SECRET`, and `TAP_MIXPANEL_SERVICE_ACCOUNT_PROJECT_ID`.
     EU tests use `TAP_MIXPANEL_EU_RESIDENCY_SERVICE_ACCOUNT_USERNAME`,
     `TAP_MIXPANEL_EU_RESIDENCY_SERVICE_ACCOUNT_SECRET`, and
-    `TAP_MIXPANEL_EU_RESIDENCY_PROJECT_ID`. `project_id` is sent as a connection
-    property, not a credential. Provision these values in the CI context or
+    `TAP_MIXPANEL_EU_SERVICE_ACCOUNT_PROJECT_ID`. The older
+    `TAP_MIXPANEL_PROJECT_ID` and `TAP_MIXPANEL_EU_RESIDENCY_PROJECT_ID`
+    names are also accepted when the corresponding service-account project ID
+    variable is unset. `project_id` is sent as a connection property, not a
+    credential. Provision these values in the CI context or
     test environment and update connections-service to accept them before running
     live integration tests. When no service-account variables are supplied, the
     tests retain legacy `TAP_MIXPANEL_API_SECRET` or
