@@ -78,31 +78,33 @@ class TestMixPanelBase(BaseCase):
             },
         }
 
-    def setUp(self):
+    def get_validated_credential_env_names(self):
+        credential_envs = self.get_credential_env_names()
         missing_envs = [
-            name for name in self.get_credential_env_names().values()
+            name for name in credential_envs.values()
             if not os.getenv(name)
         ]
 
-        if len(missing_envs) != 0:
+        if missing_envs:
             raise Exception("set " + ", ".join(missing_envs))
-
-        BaseCase.setUp(self)
+        return credential_envs
 
     def get_credential_env_names(self):
         prefix = "TAP_MIXPANEL_EU_RESIDENCY" if self.eu_residency else "TAP_MIXPANEL"
-        project_env = (
-            "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_PROJECT_ID" if self.eu_residency
-            else "TAP_MIXPANEL_SERVICE_ACCOUNT_PROJECT_ID"
-        )
-        legacy_project_env = f"{prefix}_PROJECT_ID"
-        if os.getenv(project_env) is None and os.getenv(legacy_project_env) is not None:
-            project_env = legacy_project_env
+        account_prefix = "TAP_MIXPANEL_EU" if self.eu_residency else "TAP_MIXPANEL"
         service_account = {
+            "service_account_username": f"{account_prefix}_SERVICE_ACCOUNT_USERNAME",
+            "service_account_secret": f"{account_prefix}_SERVICE_ACCOUNT_SECRET",
+            "project_id": f"{account_prefix}_SERVICE_ACCOUNT_PROJECT_ID",
+        }
+        old_names = {
             "service_account_username": f"{prefix}_SERVICE_ACCOUNT_USERNAME",
             "service_account_secret": f"{prefix}_SERVICE_ACCOUNT_SECRET",
-            "project_id": project_env,
+            "project_id": f"{prefix}_PROJECT_ID",
         }
+        for field, name in service_account.items():
+            if os.getenv(name) is None and os.getenv(old_names[field]) is not None:
+                service_account[field] = old_names[field]
         if any(os.getenv(name) is not None for name in service_account.values()):
             return service_account
         return {"api_secret": f"{prefix}_API_SECRET"}
@@ -128,7 +130,7 @@ class TestMixPanelBase(BaseCase):
                 {"project_timezone": "Europe/Amsterdam", "eu_residency": "true"}
             )
 
-        credential_envs = self.get_credential_env_names()
+        credential_envs = self.get_validated_credential_env_names()
         if "project_id" in credential_envs:
             return_value["project_id"] = os.getenv(credential_envs["project_id"])
 
@@ -153,7 +155,7 @@ class TestMixPanelBase(BaseCase):
 
         return {
             credential: os.getenv(name)
-            for credential, name in self.get_credential_env_names().items()
+            for credential, name in self.get_validated_credential_env_names().items()
             if credential != "project_id"
         }
 

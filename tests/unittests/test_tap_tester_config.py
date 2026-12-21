@@ -61,4 +61,63 @@ class TestTapTesterConfig(unittest.TestCase):
                 ):
                     tap = MixpanelBase()
                     tap.eu_residency = eu_residency
-                    self.assertEqual(tap.get_properties()["project_id"], value)
+                    self.assertEqual(tap.get_credential_env_names()["project_id"], project_env)
+
+    def test_setup_defers_validation_until_region_is_selected(self):
+        with mock.patch.dict(os.environ, {
+            "TAP_MIXPANEL_SERVICE_ACCOUNT_USERNAME": "synthetic-user",
+            "TAP_MIXPANEL_SERVICE_ACCOUNT_SECRET": "synthetic-secret",
+            "TAP_MIXPANEL_SERVICE_ACCOUNT_PROJECT_ID": "123",
+        }, clear=True):
+            tap = MixpanelBase()
+            tap.setUp()
+            tap.eu_residency = False
+            self.assertEqual(tap.get_properties()["project_id"], "123")
+            self.assertEqual(tap.get_credentials()["service_account_username"], "synthetic-user")
+            tap.eu_residency = True
+            with self.assertRaisesRegex(Exception, "TAP_MIXPANEL_EU_RESIDENCY_API_SECRET"):
+                tap.get_credentials()
+
+    def test_eu_service_account_credential_env_names(self):
+        with mock.patch.dict(os.environ, {
+            "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_USERNAME": "synthetic-eu-user",
+            "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_SECRET": "synthetic-eu-secret",
+            "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_PROJECT_ID": "123",
+        }, clear=True):
+            tap = MixpanelBase()
+            tap.eu_residency = True
+            self.assertEqual(tap.get_credentials(), {
+                "service_account_username": "synthetic-eu-user",
+                "service_account_secret": "synthetic-eu-secret",
+            })
+            self.assertEqual(tap.get_properties()["project_id"], "123")
+
+    def test_missing_service_account_credentials_fail_for_selected_region(self):
+        with mock.patch.dict(os.environ, {
+            "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_PROJECT_ID": "123",
+        }, clear=True):
+            tap = MixpanelBase()
+            tap.eu_residency = True
+            for get_config in (tap.get_credentials, tap.get_properties):
+                with self.subTest(method=get_config.__name__), self.assertRaisesRegex(
+                    Exception, "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_USERNAME.*"
+                    "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_SECRET",
+                ):
+                    get_config()
+
+    def test_eu_account_names_take_precedence_over_older_names(self):
+        with mock.patch.dict(os.environ, {
+            "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_USERNAME": "",
+            "TAP_MIXPANEL_EU_RESIDENCY_SERVICE_ACCOUNT_USERNAME": "old-user",
+            "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_SECRET": "new-secret",
+            "TAP_MIXPANEL_EU_RESIDENCY_SERVICE_ACCOUNT_SECRET": "old-secret",
+            "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_PROJECT_ID": "123",
+        }, clear=True):
+            tap = MixpanelBase()
+            tap.eu_residency = True
+            self.assertEqual(
+                tap.get_credential_env_names()["service_account_secret"],
+                "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_SECRET",
+            )
+            with self.assertRaisesRegex(Exception, "TAP_MIXPANEL_EU_SERVICE_ACCOUNT_USERNAME"):
+                tap.get_credentials()
