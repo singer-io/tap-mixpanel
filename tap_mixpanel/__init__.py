@@ -70,6 +70,17 @@ def main():
     else:
         api_domain = "mixpanel.com"
 
+    service_account_fields = (
+        "service_account_username", "service_account_secret", "project_id"
+    )
+    if any(field in parsed_args.config for field in service_account_fields) and any(
+        parsed_args.config.get(field) is None for field in service_account_fields
+    ):
+        raise ValueError(
+            "Error: service_account_username, service_account_secret, and project_id "
+            "must all be configured for service-account authentication."
+        )
+
     with MixpanelClient(
         parsed_args.config.get("api_secret"),
         api_domain,
