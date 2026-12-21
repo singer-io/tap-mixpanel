@@ -96,6 +96,26 @@ class TestSyncMode(unittest.TestCase):
                                      state=mock_state,
                                      start_date=TEST_CONFIG["start_date"])
 
+    def test_service_account_without_api_secret(self, mock_sync, mock_args, mock_check_access, mock_now):
+        config = {key: value for key, value in TEST_CONFIG.items() if key != "api_secret"}
+        config.update({
+            "service_account_username": "synthetic-user",
+            "service_account_secret": "synthetic-secret",
+            "project_id": 123,
+        })
+        mock_args.return_value = MockArgs(
+            config=config, catalog=Catalog.from_dict(self.mock_catalog)
+        )
+        main()
+        mock_sync.assert_called_once_with(
+            client=mock.ANY,
+            config=config,
+            catalog=Catalog.from_dict(self.mock_catalog),
+            state={},
+            start_date=TEST_CONFIG["start_date"],
+        )
+        self.assertNotIn("api_secret", mock_args.call_args.args[0])
+
     @mock.patch("tap_mixpanel._discover")
     def test_discover_mode(self, mock_discover, mock_sync, mock_args, mock_check_access, mock_now):
         """
