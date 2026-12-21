@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.2
+  * Add service-account authentication with `service_account_username`, `service_account_secret`, and `project_id`, while retaining legacy API-secret authentication where supported.[#78](https://github.com/singer-io/tap-mixpanel/pull/78)
+
 ## 1.8.1
   * Add `parent-tap-stream-id` field to stream metadata for child streams [#70](https://github.com/singer-io/tap-mixpanel/pull/70)
   
