@@ -3,6 +3,7 @@
 ## 2.0.0
   * Add a deterministic `record_hash` primary key to export events for destination upserts during attribution-window replays. Requires catalog and destination-table migration.
   * Apply the export attribution window to emitted records without regressing the bookmark, and preserve the exact bookmark when it lies outside the lookback.
+  * Advance date-based API windows by project-local calendar day so the final day is not skipped.
   * Add export repeat-sync and field-selection integration coverage with an opt-in export-capable test account.
   
 ## 1.8.2

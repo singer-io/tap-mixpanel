@@ -1,5 +1,6 @@
 import unittest
 from copy import deepcopy
+from datetime import datetime
 from unittest import mock
 from parameterized import parameterized
 from singer import Catalog, metadata
@@ -193,6 +194,74 @@ class TestExportLookback(unittest.TestCase):
         )
         write_record.assert_not_called()
         self.assertEqual(state["bookmarks"]["export"], self.bookmark)
+
+    @parameterized.expand([
+        ["utc", "UTC"],
+        ["daylight_saving_transition", "Europe/Amsterdam"],
+    ])
+    @mock.patch("singer.write_state")
+    @mock.patch("singer.write_record")
+    def test_calendar_windows_include_final_day_and_preserve_filter(
+        self, name, timezone, write_record, _
+    ):
+        self.config.update({
+            "start_date": "2022-09-01T00:00:00Z",
+            "end_date": "2022-10-30T12:00:00Z",
+            "project_timezone": timezone,
+            "attribution_window": 0,
+        })
+        bookmark = "2022-09-29T12:30:00Z"
+        state = {"bookmarks": {"export": bookmark}}
+
+        def event(timestamp):
+            record = deepcopy(self.record)
+            record["properties"]["time"] = int(datetime.fromisoformat(timestamp).timestamp())
+            return record
+
+        self.client.request_export.side_effect = [
+            iter([event("2022-09-29T12:29:59+00:00"), event("2022-09-29T12:30:00+00:00")]),
+            iter([event("2022-10-30T11:00:00+00:00")]),
+        ]
+        count = Export(self.client).sync(
+            state, self.catalog, self.config, self.config["start_date"], ["export"]
+        )
+        self.assertEqual(
+            [call.kwargs["params"] for call in self.client.request_export.call_args_list],
+            [
+                "from_date=2022-09-29&to_date=2022-10-29",
+                "from_date=2022-10-30&to_date=2022-10-30",
+            ],
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(
+            [call.args[1]["time"] for call in write_record.call_args_list],
+            ["2022-09-29T12:30:00.000000Z", "2022-10-30T11:00:00.000000Z"],
+        )
+
+    @parameterized.expand([
+        ["same_local_day", "2022-10-30T09:00:00Z", 1],
+        ["future_bookmark", "2022-10-30T13:00:00Z", 0],
+    ])
+    @mock.patch("singer.write_state")
+    def test_calendar_window_with_same_day_or_future_bookmark(
+        self, name, bookmark, expected_requests, _
+    ):
+        self.config.update({
+            "end_date": "2022-10-30T12:00:00Z",
+            "attribution_window": 0,
+            "project_timezone": "America/Los_Angeles",
+        })
+        self.client.request_export.return_value = iter([])
+        Export(self.client).sync(
+            {"bookmarks": {"export": bookmark}}, self.catalog, self.config,
+            self.config["start_date"], ["export"],
+        )
+        self.assertEqual(self.client.request_export.call_count, expected_requests)
+        if expected_requests:
+            self.assertEqual(
+                self.client.request_export.call_args.kwargs["params"],
+                "from_date=2022-10-30&to_date=2022-10-30",
+            )
 
     @parameterized.expand([["initial", False], ["resumed", True]])
     @mock.patch("singer.write_state")

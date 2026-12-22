@@ -456,12 +456,20 @@ class MixPanel:
         if self.tap_stream_id == "export":
             # Replay late events within the lookback without lowering the high-water mark.
             last_datetime = start_window.isoformat()
+        date_windowed = bool(self.bookmark_query_field_from and self.bookmark_query_field_to)
+        has_time_range = start_window < now_datetime
+        if date_windowed:
+            start_window = start_window.astimezone(tzone).date()
+            now_datetime = now_datetime.astimezone(tzone).date()
+            end_window = min(start_window + timedelta(days=days_interval), now_datetime)
         # LOOP order: Date Windows, Parent IDs, Page
         # Initialize counter
         endpoint_total = 0  # Total for ALL: parents, date windows, and pages
 
         # Begin date windowing loop
-        while start_window < now_datetime:
+        while has_time_range and (
+            start_window <= now_datetime if date_windowed else start_window < now_datetime
+        ):
             # Initialize counters
             date_total = 0  # Total records for a date window
             parent_total = 0  # Total records for parent ID
@@ -474,8 +482,8 @@ class MixPanel:
                 # Request dates need to be normalized to project timezone or else errors may occur
                 # Errors occur when from_date is > 365 days ago
                 #   and when to_date > today (in project timezone)
-                from_date = str(start_window.astimezone(tzone).date())
-                to_date = str(end_window.astimezone(tzone).date())
+                from_date = str(start_window)
+                to_date = str(end_window)
                 LOGGER.info("START Sync for Stream: %s", self.tap_stream_id)
                 if self.bookmark_query_field_from:
                     LOGGER.info("Date window from: %s to %s", from_date, to_date)
