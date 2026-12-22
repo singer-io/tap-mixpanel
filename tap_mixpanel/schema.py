@@ -121,6 +121,9 @@ def get_schema(client, properties_flag, stream_name):
             else:
                 new_key = key
 
+            if new_key == "record_hash":
+                continue
+
             # String ONLY for event properties (no other datatypes)
             # Reference: https://help.mixpanel.com/hc/en-us/articles/360001355266-Event-Properties#field-size-character-limits-for-event-properties
             schema["properties"][new_key] = {"type": ["null", "string"]}

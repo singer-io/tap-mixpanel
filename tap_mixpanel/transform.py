@@ -1,4 +1,6 @@
 import datetime
+import hashlib
+import json
 
 import pytz
 import singer
@@ -150,8 +152,13 @@ def transform_record(record, stream_name, project_timezone, parent_record=None):
         trans_json = transform_engage(record)
         new_record = denest_properties(trans_json, "$properties")
     elif stream_name == "export":
+        # Hash the full source event before mutation or Singer field selection.
+        record_hash = hashlib.sha256(
+            json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        ).hexdigest()
         denested_json = denest_properties(record, "properties")
         new_record = transform_event_times(denested_json, project_timezone)
+        new_record["record_hash"] = record_hash
     elif stream_name == "funnels":
         new_record = transform_funnels(record, parent_record)
     elif stream_name == "cohort_members":

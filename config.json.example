@@ -1,5 +1,7 @@
 {
-  "api_secret": "YOUR_API_SECRET",
+  "service_account_username": "YOUR_SERVICE_ACCOUNT_USERNAME",
+  "service_account_secret": "YOUR_SERVICE_ACCOUNT_SECRET",
+  "project_id": 123456,
   "date_window_size": "30",
   "attribution_window": "5",
   "project_timezone": "US/Pacific",

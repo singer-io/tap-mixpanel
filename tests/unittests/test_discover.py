@@ -2,6 +2,7 @@ import unittest
 from unittest import mock
 from parameterized import parameterized
 from singer.catalog import Catalog
+from singer import metadata
 from tap_mixpanel.discover import discover
 from tap_mixpanel.schema import get_schema, get_schemas
 from tap_mixpanel.client import MixpanelPaymentRequiredError
@@ -39,6 +40,23 @@ class TestGetSchema(unittest.TestCase):
         "$last_seen": {},
         "country": {}
     }
+
+    def test_export_hash_is_an_automatic_primary_key(self):
+        client = mock.Mock()
+        client.disable_engage_endpoint = False
+        client.request.return_value = {"record_hash": {}}
+        stream = discover(client, False).get_stream("export")
+        stream_metadata = metadata.to_map(stream.metadata)
+        self.assertEqual(stream.key_properties, ["record_hash"])
+        self.assertEqual(
+            stream_metadata[()]["table-key-properties"], ["record_hash"]
+        )
+        self.assertEqual(
+            stream_metadata[("properties", "record_hash")]["inclusion"], "automatic"
+        )
+        self.assertEqual(
+            stream.schema.to_dict()["properties"]["record_hash"], {"type": ["string"]}
+        )
 
     @parameterized.expand([
         ["engage", "engage/properties", engage_schema_response],
